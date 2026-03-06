@@ -1,0 +1,11 @@
+company-os/
+  README.md
+  departments/
+  sop/
+  hr/
+  finance/
+  sales/
+  operations/
+  templates/
+  dashboards/
+  automations/
