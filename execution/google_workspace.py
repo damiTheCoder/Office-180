@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
@@ -22,6 +23,15 @@ DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
 
 DEFAULT_CREDENTIALS_PATH = Path(os.getenv("GOOGLE_CREDENTIALS_PATH", "credentials.json"))
 DEFAULT_TOKEN_PATH = Path(os.getenv("GOOGLE_TOKEN_PATH", "token.json"))
+DEFAULT_TOKEN_DIR = Path(os.getenv("GOOGLE_TOKEN_DIR", ".tmp/google_tokens"))
+
+ALL_GOOGLE_SCOPES = [
+    GMAIL_READ_SCOPE,
+    GMAIL_SEND_SCOPE,
+    CALENDAR_SCOPE,
+    DOCS_SCOPE,
+    DRIVE_FILE_SCOPE,
+]
 
 
 class GoogleWorkspaceError(RuntimeError):
@@ -48,6 +58,21 @@ class MessageSummary:
         }
 
 
+def _sanitize_account_label(account: str) -> str:
+    label = account.strip().lower()
+    label = re.sub(r"[^a-z0-9@._-]+", "-", label)
+    if not label:
+        raise GoogleWorkspaceError("Account label cannot be empty.")
+    return label
+
+
+def _resolve_token_path(account: str | None) -> Path:
+    if not account:
+        return DEFAULT_TOKEN_PATH
+    safe_label = _sanitize_account_label(account)
+    return DEFAULT_TOKEN_DIR / f"{safe_label}.json"
+
+
 def _load_google_modules() -> tuple[Any, Any, Any, Any]:
     try:
         from google.auth.transport.requests import Request  # type: ignore
@@ -61,16 +86,17 @@ def _load_google_modules() -> tuple[Any, Any, Any, Any]:
     return Credentials, InstalledAppFlow, Request, build
 
 
-def _load_credentials(scopes: list[str]):
+def _load_credentials(scopes: list[str], account: str | None = None):
     Credentials, InstalledAppFlow, Request, _ = _load_google_modules()
+    token_path = _resolve_token_path(account)
 
     creds = None
     stored_scopes: set[str] = set()
     requested_scopes = set(scopes)
     effective_scopes = list(scopes)
-    if DEFAULT_TOKEN_PATH.exists():
+    if token_path.exists():
         try:
-            raw = json.loads(DEFAULT_TOKEN_PATH.read_text(encoding="utf-8"))
+            raw = json.loads(token_path.read_text(encoding="utf-8"))
             token_scopes = raw.get("scopes")
             if isinstance(token_scopes, list):
                 stored_scopes = {scope for scope in token_scopes if isinstance(scope, str)}
@@ -82,7 +108,7 @@ def _load_credentials(scopes: list[str]):
         # Preserve previously granted scopes so refresh/login does not narrow token permissions.
         effective_scopes = sorted(stored_scopes or requested_scopes)
         creds = Credentials.from_authorized_user_file(
-            str(DEFAULT_TOKEN_PATH),
+            str(token_path),
             scopes=effective_scopes,
         )
 
@@ -105,16 +131,21 @@ def _load_credentials(scopes: list[str]):
                 str(DEFAULT_CREDENTIALS_PATH),
                 scopes=login_scopes,
             )
-            creds = flow.run_local_server(port=0)
+            auth_kwargs: dict[str, str] = {}
+            if account:
+                auth_kwargs["prompt"] = "select_account"
+                auth_kwargs["login_hint"] = account.strip().lower()
+            creds = flow.run_local_server(port=0, **auth_kwargs)
 
-        DEFAULT_TOKEN_PATH.write_text(creds.to_json(), encoding="utf-8")
+        token_path.parent.mkdir(parents=True, exist_ok=True)
+        token_path.write_text(creds.to_json(), encoding="utf-8")
 
     return creds
 
 
-def _build_service(api_name: str, version: str, scopes: list[str]):
+def _build_service(api_name: str, version: str, scopes: list[str], account: str | None = None):
     _, _, _, build = _load_google_modules()
-    creds = _load_credentials(scopes)
+    creds = _load_credentials(scopes, account=account)
     return build(api_name, version, credentials=creds, cache_discovery=False)
 
 
@@ -125,8 +156,13 @@ def _get_header(headers: list[dict[str, str]], name: str) -> str:
     return ""
 
 
-def read_emails(query: str, max_results: int, unread_only: bool = False) -> list[dict[str, str]]:
-    gmail = _build_service("gmail", "v1", [GMAIL_READ_SCOPE])
+def read_emails(
+    query: str,
+    max_results: int,
+    unread_only: bool = False,
+    account: str | None = None,
+) -> list[dict[str, str]]:
+    gmail = _build_service("gmail", "v1", [GMAIL_READ_SCOPE], account=account)
     effective_query = f"{query} is:unread" if unread_only else query
 
     listing = (
@@ -171,8 +207,9 @@ def send_email(
     body: str,
     cc: list[str] | None = None,
     bcc: list[str] | None = None,
+    account: str | None = None,
 ) -> dict[str, Any]:
-    gmail = _build_service("gmail", "v1", [GMAIL_SEND_SCOPE])
+    gmail = _build_service("gmail", "v1", [GMAIL_SEND_SCOPE], account=account)
 
     message = EmailMessage()
     message["To"] = to
@@ -201,8 +238,9 @@ def schedule_meeting(
     description: str | None = None,
     location: str | None = None,
     calendar_id: str = "primary",
+    account: str | None = None,
 ) -> dict[str, Any]:
-    calendar = _build_service("calendar", "v3", [CALENDAR_SCOPE])
+    calendar = _build_service("calendar", "v3", [CALENDAR_SCOPE], account=account)
     event = {
         "summary": title,
         "start": {"dateTime": start_iso, "timeZone": timezone_name},
@@ -234,8 +272,9 @@ def list_upcoming_events(
     days_ahead: int = 2,
     max_results: int = 10,
     calendar_id: str = "primary",
+    account: str | None = None,
 ) -> list[dict[str, Any]]:
-    calendar = _build_service("calendar", "v3", [CALENDAR_SCOPE])
+    calendar = _build_service("calendar", "v3", [CALENDAR_SCOPE], account=account)
     now = datetime.now(timezone.utc)
     horizon = now + timedelta(days=days_ahead)
 
@@ -259,8 +298,9 @@ def create_google_doc(
     title: str,
     content: str,
     share_with: list[str] | None = None,
+    account: str | None = None,
 ) -> dict[str, str]:
-    docs = _build_service("docs", "v1", [DOCS_SCOPE, DRIVE_FILE_SCOPE])
+    docs = _build_service("docs", "v1", [DOCS_SCOPE, DRIVE_FILE_SCOPE], account=account)
     document = docs.documents().create(body={"title": title}).execute()
     document_id = document["documentId"]
 
@@ -280,7 +320,7 @@ def create_google_doc(
         ).execute()
 
     if share_with:
-        drive = _build_service("drive", "v3", [DRIVE_FILE_SCOPE, DOCS_SCOPE])
+        drive = _build_service("drive", "v3", [DRIVE_FILE_SCOPE, DOCS_SCOPE], account=account)
         for email in share_with:
             drive.permissions().create(
                 fileId=document_id,
@@ -304,9 +344,19 @@ def write_daily_brief(
     email_max: int = 8,
     calendar_days: int = 2,
     calendar_max: int = 8,
+    account: str | None = None,
 ) -> dict[str, Any]:
-    emails = read_emails(query=email_query, max_results=email_max, unread_only=False)
-    events = list_upcoming_events(days_ahead=calendar_days, max_results=calendar_max)
+    emails = read_emails(
+        query=email_query,
+        max_results=email_max,
+        unread_only=False,
+        account=account,
+    )
+    events = list_upcoming_events(
+        days_ahead=calendar_days,
+        max_results=calendar_max,
+        account=account,
+    )
 
     lines = [
         "# Daily Brief",
@@ -340,6 +390,35 @@ def write_daily_brief(
         "output_path": str(output_path),
         "emails_count": len(emails),
         "events_count": len(events),
+    }
+
+
+def link_google_account(
+    account: str,
+    scopes: list[str] | None = None,
+) -> dict[str, Any]:
+    selected_scopes = scopes or ALL_GOOGLE_SCOPES
+    _load_credentials(selected_scopes, account=account)
+
+    gmail = _build_service("gmail", "v1", [GMAIL_READ_SCOPE], account=account)
+    profile = gmail.users().getProfile(userId="me").execute()
+    authenticated_email = profile.get("emailAddress", "").lower()
+    requested_email = account.strip().lower()
+    token_path = _resolve_token_path(account)
+    if requested_email and authenticated_email and requested_email != authenticated_email:
+        try:
+            token_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise GoogleWorkspaceError(
+            "Authenticated account does not match requested account. "
+            f"Requested={requested_email}, Authenticated={authenticated_email}"
+        )
+
+    return {
+        "linked_account": authenticated_email or requested_email,
+        "token_path": str(token_path),
+        "scopes": selected_scopes,
     }
 
 

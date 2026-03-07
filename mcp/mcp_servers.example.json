@@ -17,7 +17,16 @@
         "@modelcontextprotocol/server-filesystem",
         "."
       ]
+    },
+    "voice-transcribe-local": {
+      "command": "python3",
+      "args": [
+        "mcp/voice_transcribe_mcp_server.py"
+      ],
+      "env": {
+        "CODEX_HOME": "/Users/admin/.codex",
+        "TRANSCRIBE_CLI": "/Users/admin/.codex/skills/transcribe/scripts/transcribe_diarize.py"
+      }
     }
   }
 }
-

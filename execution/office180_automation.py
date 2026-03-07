@@ -185,9 +185,14 @@ def _build_reply_draft(item: ThreadItem, meeting_slots: list[str]) -> str:
     return body
 
 
-def run(max_threads: int, days_ahead: int, timezone_name: str) -> dict[str, Any]:
-    gmail = _build_service("gmail", "v1", [GMAIL_READ_SCOPE])
-    calendar = _build_service("calendar", "v3", [CALENDAR_SCOPE])
+def run(
+    max_threads: int,
+    days_ahead: int,
+    timezone_name: str,
+    account: str | None = None,
+) -> dict[str, Any]:
+    gmail = _build_service("gmail", "v1", [GMAIL_READ_SCOPE], account=account)
+    calendar = _build_service("calendar", "v3", [CALENDAR_SCOPE], account=account)
     my_email = gmail.users().getProfile(userId="me").execute().get("emailAddress", "").lower()
 
     query = (
@@ -264,6 +269,7 @@ def run(max_threads: int, days_ahead: int, timezone_name: str) -> dict[str, Any]
 
     summary = {
         "actionable": True,
+        "account": my_email,
         "counts": {
             "unread_or_unanswered": len(response_items),
             "urgent": len(urgent_items),
@@ -314,6 +320,7 @@ def _render_report(result: dict[str, Any]) -> str:
         "# Office 180 Automation Report",
         "",
         "## Summary",
+        f"- Account: {result.get('account', '(unknown)')}",
         f"- Unread/Unanswered: {counts['unread_or_unanswered']}",
         f"- Urgent: {counts['urgent']}",
         f"- Meeting Requests: {counts['meeting_related']}",
@@ -370,6 +377,10 @@ def parse_args() -> argparse.Namespace:
         help="Timezone for suggested meeting slots",
     )
     parser.add_argument(
+        "--account",
+        help="Google account email to use (token file: .tmp/google_tokens/<account>.json)",
+    )
+    parser.add_argument(
         "--output",
         help="Optional markdown output path (e.g. .tmp/office180_report.md)",
     )
@@ -387,6 +398,7 @@ def main() -> int:
         max_threads=args.max_threads,
         days_ahead=args.days_ahead,
         timezone_name=args.timezone,
+        account=args.account,
     )
 
     if args.json:
@@ -406,4 +418,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

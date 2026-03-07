@@ -33,16 +33,18 @@ Route personal assistant requests to deterministic execution tools for email, me
    - update directive with learning
 
 ## Command Routing
+- Link a Google account (one-time OAuth per account):
+  - `python3 execution/assistant_cli.py account-link --account "name@gmail.com"`
 - Read email:
-  - `python3 execution/assistant_cli.py email-read --query "in:inbox" --unread-only --max-results 10`
+  - `python3 execution/assistant_cli.py email-read --account "name@gmail.com" --query "in:inbox" --unread-only --max-results 10`
 - Send email:
-  - `python3 execution/assistant_cli.py email-send --to "x@example.com" --subject "Subject" --body "Content"`
+  - `python3 execution/assistant_cli.py email-send --account "name@gmail.com" --to "x@example.com" --subject "Subject" --body "Content"`
 - Schedule meeting:
-  - `python3 execution/assistant_cli.py meeting-schedule --title "Sync" --start "2026-03-10T10:00:00-07:00" --end "2026-03-10T10:30:00-07:00" --attendee "x@example.com"`
+  - `python3 execution/assistant_cli.py meeting-schedule --account "name@gmail.com" --title "Sync" --start "2026-03-10T10:00:00-07:00" --end "2026-03-10T10:30:00-07:00" --attendee "x@example.com"`
 - Write doc:
-  - `python3 execution/assistant_cli.py doc-write --title "Brief" --body-file ".tmp/body.txt" --create-google-doc`
+  - `python3 execution/assistant_cli.py doc-write --account "name@gmail.com" --title "Brief" --body-file ".tmp/body.txt" --create-google-doc`
 - Daily brief:
-  - `python3 execution/assistant_cli.py daily-brief --output ".tmp/daily_brief.md"`
+  - `python3 execution/assistant_cli.py daily-brief --account "name@gmail.com" --output ".tmp/daily_brief.md"`
 - Tasks:
   - `task-add`, `task-list`, `task-done`
 
@@ -60,4 +62,3 @@ Route personal assistant requests to deterministic execution tools for email, me
 - Structured JSON response from deterministic scripts
 - Cloud outputs when enabled (Gmail, Google Calendar, Google Docs)
 - `.tmp/` intermediate artifacts
-

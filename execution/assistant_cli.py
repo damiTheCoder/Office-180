@@ -16,6 +16,7 @@ from uuid import uuid4
 from google_workspace import (
     GoogleWorkspaceError,
     create_google_doc,
+    link_google_account,
     read_emails,
     schedule_meeting,
     send_email,
@@ -43,6 +44,13 @@ def _split_csv_list(values: list[str] | None) -> list[str]:
         parts = [part.strip() for part in value.split(",") if part.strip()]
         output.extend(parts)
     return output
+
+
+def _add_account_arg(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--account",
+        help="Google account email to use (stores token in .tmp/google_tokens/<account>.json)",
+    )
 
 
 def _load_tasks(path: Path) -> list[dict[str, Any]]:
@@ -97,6 +105,7 @@ def _build_parser() -> argparse.ArgumentParser:
     read_parser.add_argument("--query", default="in:inbox newer_than:7d")
     read_parser.add_argument("--max-results", type=int, default=10)
     read_parser.add_argument("--unread-only", action="store_true")
+    _add_account_arg(read_parser)
 
     send_parser = subparsers.add_parser("email-send", help="Send email")
     send_parser.add_argument("--to", required=True)
@@ -105,6 +114,7 @@ def _build_parser() -> argparse.ArgumentParser:
     send_parser.add_argument("--body-file")
     send_parser.add_argument("--cc", action="append")
     send_parser.add_argument("--bcc", action="append")
+    _add_account_arg(send_parser)
 
     meet_parser = subparsers.add_parser("meeting-schedule", help="Schedule a meeting")
     meet_parser.add_argument("--title", required=True)
@@ -115,6 +125,7 @@ def _build_parser() -> argparse.ArgumentParser:
     meet_parser.add_argument("--description", default="")
     meet_parser.add_argument("--location", default="")
     meet_parser.add_argument("--calendar-id", default="primary")
+    _add_account_arg(meet_parser)
 
     doc_parser = subparsers.add_parser("doc-write", help="Write a document")
     doc_parser.add_argument("--title", required=True)
@@ -123,6 +134,7 @@ def _build_parser() -> argparse.ArgumentParser:
     doc_parser.add_argument("--local-output", default=".tmp/document.md")
     doc_parser.add_argument("--create-google-doc", action="store_true")
     doc_parser.add_argument("--share-with", action="append")
+    _add_account_arg(doc_parser)
 
     brief_parser = subparsers.add_parser("daily-brief", help="Generate daily brief")
     brief_parser.add_argument("--output", default=".tmp/daily_brief.md")
@@ -130,6 +142,10 @@ def _build_parser() -> argparse.ArgumentParser:
     brief_parser.add_argument("--email-max", type=int, default=8)
     brief_parser.add_argument("--calendar-days", type=int, default=2)
     brief_parser.add_argument("--calendar-max", type=int, default=8)
+    _add_account_arg(brief_parser)
+
+    link_parser = subparsers.add_parser("account-link", help="Link a Google account via OAuth")
+    link_parser.add_argument("--account", required=True, help="Gmail account to link")
 
     task_add = subparsers.add_parser("task-add", help="Add a task")
     task_add.add_argument("--title", required=True)
@@ -161,6 +177,7 @@ def main() -> int:
                     query=args.query,
                     max_results=args.max_results,
                     unread_only=args.unread_only,
+                    account=args.account,
                 ),
             }
         elif args.command == "email-send":
@@ -174,6 +191,7 @@ def main() -> int:
                     body=body,
                     cc=_split_csv_list(args.cc),
                     bcc=_split_csv_list(args.bcc),
+                    account=args.account,
                 ),
             }
         elif args.command == "meeting-schedule":
@@ -189,6 +207,7 @@ def main() -> int:
                     description=args.description.strip() or None,
                     location=args.location.strip() or None,
                     calendar_id=args.calendar_id,
+                    account=args.account,
                 ),
             }
         elif args.command == "doc-write":
@@ -206,6 +225,7 @@ def main() -> int:
                     title=args.title,
                     content=body,
                     share_with=_split_csv_list(args.share_with),
+                    account=args.account,
                 )
         elif args.command == "daily-brief":
             result = {
@@ -217,7 +237,14 @@ def main() -> int:
                     email_max=args.email_max,
                     calendar_days=args.calendar_days,
                     calendar_max=args.calendar_max,
+                    account=args.account,
                 ),
+            }
+        elif args.command == "account-link":
+            result = {
+                "status": "ok",
+                "command": args.command,
+                "linked": link_google_account(account=args.account),
             }
         elif args.command == "task-add":
             result = {
@@ -265,4 +292,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
