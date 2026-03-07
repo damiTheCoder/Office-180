@@ -14,6 +14,7 @@ This repository implements a 3-layer personal assistant:
 - Write docs (local markdown + optional Google Docs API)
 - Track tasks (local deterministic JSON store)
 - Generate daily brief (emails + meetings + tasks)
+- Run recurring inbox/scheduling automation with draft-only approvals
 - Expose assistant actions via local MCP server (`mcp/assistant_mcp_server.py`)
 
 ## Project Layout
@@ -58,10 +59,11 @@ Examples:
   - `python3 execution/assistant_cli.py task-done --id "<task-id>"`
 - Build daily brief:
   - `python3 execution/assistant_cli.py daily-brief --output ".tmp/daily_brief.md"`
+- Run recurring Office 180 automation:
+  - `python3 execution/office180_automation.py --output ".tmp/office180_report.md"`
 
 ## MCP Integration
 
 - Local MCP server lives at `mcp/assistant_mcp_server.py`
 - Client config template: `mcp/mcp_servers.example.json`
 - Skill routing guidance: `skills/assistant_skill_map.md`
-

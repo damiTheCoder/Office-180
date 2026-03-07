@@ -66,6 +66,8 @@ def _load_credentials(scopes: list[str]):
 
     creds = None
     stored_scopes: set[str] = set()
+    requested_scopes = set(scopes)
+    effective_scopes = list(scopes)
     if DEFAULT_TOKEN_PATH.exists():
         try:
             raw = json.loads(DEFAULT_TOKEN_PATH.read_text(encoding="utf-8"))
@@ -76,14 +78,22 @@ def _load_credentials(scopes: list[str]):
                 stored_scopes = {scope.strip() for scope in raw["scope"].split() if scope.strip()}
         except (OSError, json.JSONDecodeError):
             stored_scopes = set()
-        creds = Credentials.from_authorized_user_file(str(DEFAULT_TOKEN_PATH), scopes=scopes)
 
-    missing_scopes = bool(stored_scopes) and not set(scopes).issubset(stored_scopes)
+        # Preserve previously granted scopes so refresh/login does not narrow token permissions.
+        effective_scopes = sorted(stored_scopes or requested_scopes)
+        creds = Credentials.from_authorized_user_file(
+            str(DEFAULT_TOKEN_PATH),
+            scopes=effective_scopes,
+        )
+
+    missing_scopes = bool(stored_scopes) and not requested_scopes.issubset(stored_scopes)
     if not stored_scopes and creds:
         missing_scopes = not creds.has_scopes(scopes)
     needs_login = not creds or not creds.valid or missing_scopes
 
     if needs_login:
+        # Request union of current + required scopes so we never regress capabilities.
+        login_scopes = sorted(stored_scopes.union(requested_scopes) or requested_scopes)
         if creds and creds.expired and creds.refresh_token and not missing_scopes:
             creds.refresh(Request())
         else:
@@ -93,7 +103,7 @@ def _load_credentials(scopes: list[str]):
                 )
             flow = InstalledAppFlow.from_client_secrets_file(
                 str(DEFAULT_CREDENTIALS_PATH),
-                scopes=scopes,
+                scopes=login_scopes,
             )
             creds = flow.run_local_server(port=0)
 
