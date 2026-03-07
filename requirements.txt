@@ -1,0 +1,5 @@
+google-api-python-client>=2.170.0
+google-auth>=2.38.0
+google-auth-oauthlib>=1.2.1
+mcp>=1.9.0
+

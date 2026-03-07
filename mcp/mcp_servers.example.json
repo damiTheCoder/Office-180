@@ -1,0 +1,23 @@
+{
+  "mcpServers": {
+    "personal-assistant-local": {
+      "command": "python3",
+      "args": [
+        "mcp/assistant_mcp_server.py"
+      ],
+      "env": {
+        "GOOGLE_CREDENTIALS_PATH": "credentials.json",
+        "GOOGLE_TOKEN_PATH": "token.json"
+      }
+    },
+    "filesystem-local": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "."
+      ]
+    }
+  }
+}
+

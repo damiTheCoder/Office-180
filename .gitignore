@@ -1,0 +1,27 @@
+# Local secrets
+.env
+.env.*
+!.env.example
+secrets/
+
+# Private keys and cert bundles
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Tooling logs that may contain sensitive output
+*.log
+
+# Runtime/intermediate artifacts
+.tmp/*
+!.tmp/.gitkeep
+
+# Google OAuth local credentials
+credentials.json
+token.json
+token*.json
+
+# Python cache
+__pycache__/
+*.pyc

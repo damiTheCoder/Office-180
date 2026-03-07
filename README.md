@@ -1,0 +1,67 @@
+# Personal Assistant System
+
+This repository implements a 3-layer personal assistant:
+
+1. `directives/`: SOPs that define what to do.
+2. Orchestration: the AI agent that routes requests to the right tool.
+3. `execution/`: deterministic Python scripts for email, meetings, docs, and tasks.
+
+## Capabilities
+
+- Read inbox emails (Gmail API)
+- Send emails (Gmail API)
+- Schedule meetings (Google Calendar API)
+- Write docs (local markdown + optional Google Docs API)
+- Track tasks (local deterministic JSON store)
+- Generate daily brief (emails + meetings + tasks)
+- Expose assistant actions via local MCP server (`mcp/assistant_mcp_server.py`)
+
+## Project Layout
+
+- `directives/`: personal-assistant SOPs
+- `execution/`: deterministic scripts
+- `mcp/`: MCP bridge and config template
+- `skills/`: skill routing map for this environment
+- `.tmp/`: intermediate artifacts (safe to delete/regenerate)
+
+## Setup
+
+1. Create a virtualenv (recommended).
+2. Install dependencies:
+   - `pip install -r requirements.txt`
+3. Copy env template:
+   - `cp .env.example .env`
+4. Add Google OAuth desktop credentials to `credentials.json`.
+5. First API run opens OAuth consent and writes `token.json`.
+
+## Assistant CLI
+
+Primary entrypoint:
+
+- `python3 execution/assistant_cli.py --help`
+
+Examples:
+
+- Read unread inbox:
+  - `python3 execution/assistant_cli.py email-read --query "in:inbox" --unread-only --max-results 10`
+- Send an email:
+  - `python3 execution/assistant_cli.py email-send --to "user@example.com" --subject "Update" --body "Done."`
+- Schedule meeting:
+  - `python3 execution/assistant_cli.py meeting-schedule --title "Weekly Sync" --start "2026-03-10T10:00:00-07:00" --end "2026-03-10T10:30:00-07:00" --attendee "a@example.com" --attendee "b@example.com"`
+- Write local doc:
+  - `python3 execution/assistant_cli.py doc-write --title "Project Brief" --body "Draft content" --local-output ".tmp/project_brief.md"`
+- Write Google Doc and share:
+  - `python3 execution/assistant_cli.py doc-write --title "Project Brief" --body-file ".tmp/brief.txt" --create-google-doc --share-with "owner@example.com"`
+- Add/list/complete tasks:
+  - `python3 execution/assistant_cli.py task-add --title "File taxes" --due "2026-04-01"`
+  - `python3 execution/assistant_cli.py task-list --status open`
+  - `python3 execution/assistant_cli.py task-done --id "<task-id>"`
+- Build daily brief:
+  - `python3 execution/assistant_cli.py daily-brief --output ".tmp/daily_brief.md"`
+
+## MCP Integration
+
+- Local MCP server lives at `mcp/assistant_mcp_server.py`
+- Client config template: `mcp/mcp_servers.example.json`
+- Skill routing guidance: `skills/assistant_skill_map.md`
+
